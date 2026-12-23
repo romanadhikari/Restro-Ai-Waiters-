@@ -1,0 +1,131 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitive helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    // Validation blueprint: UserPreference (/users/{userId})
+    function isValidUserPreference(data) {
+      return data.keys().hasAll(['ownerUid', 'soundEnabled', 'compactMode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'defaultCafeId', 'soundEnabled', 'compactMode', 'createdAt', 'updatedAt'])
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerUid == request.auth.uid
+        && (!('defaultCafeId' in data) || (data.defaultCafeId is int && data.defaultCafeId >= 0))
+        && data.soundEnabled is bool
+        && data.compactMode is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: UserNote (/users/{userId}/notes/{noteId})
+    function isValidUserNote(data) {
+      return data.keys().hasAll(['ownerUid', 'title', 'body', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'title', 'body', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerUid == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string
+        && data.body.size() <= 1000
+        && data.status is string
+        && data.status in ['open', 'done']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private per-user workspace preferences (no PII, strictly owner-only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreference(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreference(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['defaultCafeId', 'soundEnabled', 'compactMode', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Master Gate subcollection: owner operational notes
+      match /notes/{noteId} {
+        allow get: if isValidId(userId)
+          && isValidId(noteId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isOwner(userId) && resource.data.ownerUid == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(noteId)
+          && isOwner(userId)
+          && isValidUserNote(incoming())
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(noteId)
+          && isOwner(userId)
+          && isValidUserNote(incoming())
+          && existing().status != 'done'
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'updatedAt'])
+            || (incoming().status == 'done' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          )
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      }
+    }
+
+    // Non-PII startup connectivity check endpoint (signed-in read only)
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, create, update, delete: if false;
+    }
+  }
+}

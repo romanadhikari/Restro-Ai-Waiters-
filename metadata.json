@@ -1,0 +1,6 @@
+{
+  "name": "My Restro Waiter",
+  "description": "All-in-one QR ordering, cafe management, staff operations, digital billing, 2D floor designer, and multi-cafe Super Admin platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

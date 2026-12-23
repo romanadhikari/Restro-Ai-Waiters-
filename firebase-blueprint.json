@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "UserPreference": {
+      "title": "User Workspace Preference",
+      "description": "Private per-user UI preferences synchronized across devices without storing PII.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "defaultCafeId": {
+          "type": "integer",
+          "description": "Last selected cafe ID in the admin workspace."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether notification sound alerts are enabled."
+        },
+        "compactMode": {
+          "type": "boolean",
+          "description": "Whether compact dashboard tables are preferred."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerUid", "soundEnabled", "compactMode", "createdAt", "updatedAt"]
+    },
+    "UserNote": {
+      "title": "User Operational Note",
+      "description": "Private shift handover or operational reminder note owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the note owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short note title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "description": "Note body content.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "description": "Note completion status.",
+          "enum": ["open", "done"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerUid", "title", "body", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreference" },
+      "description": "Private per-user workspace preference document (strictly owner-only, no PII)."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/UserNote" },
+      "description": "Private per-user operational notes synced across devices."
+    }
+  }
+}
